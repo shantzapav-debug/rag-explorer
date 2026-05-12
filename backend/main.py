@@ -9,9 +9,11 @@ import chromadb
 import fitz  # PyMuPDF
 from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile, Form
+import base64
+import secrets
+from fastapi import FastAPI, File, HTTPException, UploadFile, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -23,6 +25,29 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="RAG Explorer")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# ── Optional site password (set SITE_PASSWORD env var on Render to enable) ────
+SITE_PASSWORD = os.getenv("SITE_PASSWORD", "")
+
+@app.middleware("http")
+async def password_gate(request: Request, call_next):
+    """Block all requests unless correct password provided via HTTP Basic Auth."""
+    if not SITE_PASSWORD:
+        return await call_next(request)  # no password set → open access
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Basic "):
+        try:
+            decoded = base64.b64decode(auth[6:]).decode("utf-8", errors="ignore")
+            _, _, password = decoded.partition(":")
+            if secrets.compare_digest(password.encode(), SITE_PASSWORD.encode()):
+                return await call_next(request)
+        except Exception:
+            pass
+    return Response(
+        content="RAG Explorer — password required.",
+        status_code=401,
+        headers={"WWW-Authenticate": 'Basic realm="RAG Explorer"'},
+    )
 
 chroma_client = chromadb.PersistentClient(path=str(DATA_DIR / "chroma_db"))
 embedding_fn = SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
