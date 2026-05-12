@@ -4,6 +4,7 @@ services:
     runtime: python
     region: singapore
     plan: starter
+    branch: master
     buildCommand: "chmod +x build.sh && ./build.sh"
     startCommand: "cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT"
     envVars:
